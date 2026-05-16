@@ -11,6 +11,7 @@ import {
   CONTEXT_WINDOW,
 } from './costAnalyzer.js';
 import { generateReport } from './reportRenderer.js';
+import { scanWebsite } from './websiteScanner.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -86,6 +87,18 @@ export function startServer(port = 4000) {
 
     const result = await analyzeServer(config, model);
     res.json(result);
+  });
+
+  // POST /api/scan — detect if a website has MCP / WebMCP enabled
+  app.post('/api/scan', async (req, res) => {
+    const { url } = req.body;
+    if (!url) return res.status(400).json({ error: 'Provide a url to scan' });
+    try {
+      const result = await scanWebsite(url);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // POST /api/report — generate and save a self-contained HTML report

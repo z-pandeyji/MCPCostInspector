@@ -1,7 +1,7 @@
 {
   "name": "mcp-cost-inspector",
   "version": "1.0.0",
-  "description": "Web dashboard to inspect MCP/WebMCP servers: token costs, context window usage, shareable HTML reports",
+  "description": "Web dashboard to inspect MCP/WebMCP servers: token costs, context window usage, website MCP detection, and shareable HTML reports",
   "type": "module",
   "main": "src/server.js",
   "bin": {
@@ -10,7 +10,23 @@
   "scripts": {
     "start": "node bin/cli.js"
   },
-  "keywords": ["mcp", "model-context-protocol", "token-cost", "inspector", "ai", "claude"],
+  "files": [
+    "bin/",
+    "src/",
+    "public/",
+    "README.md"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "webmcp",
+    "token-cost",
+    "inspector",
+    "ai",
+    "claude",
+    "context-window",
+    "llm-tools"
+  ],
   "license": "MIT",
   "engines": { "node": ">=18" },
   "dependencies": {

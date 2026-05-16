@@ -124,6 +124,25 @@
     <div id="inspectStatus" class="status-line"></div>
   </div>
 
+  <!-- Website MCP Scanner -->
+  <div class="card">
+    <div class="card-title">🌐 Website MCP Scanner</div>
+    <p style="font-size:13px;color:#64748b;margin-bottom:12px">
+      Check if any website has MCP / WebMCP enabled — no browser extension needed.
+      Probes <code style="background:#1e2030;padding:2px 5px;border-radius:4px">/.well-known/mcp.json</code>,
+      <code style="background:#1e2030;padding:2px 5px;border-radius:4px">/mcp</code>,
+      <code style="background:#1e2030;padding:2px 5px;border-radius:4px">/api/mcp</code> and scans page HTML for WebMCP scripts.
+    </p>
+    <div class="inspect-row">
+      <input id="scanUrlInput" type="text" placeholder="https://example.com" style="flex:2">
+      <button class="primary" onclick="scanWebsite()">Scan for MCP</button>
+    </div>
+    <div id="scanStatus" class="status-line"></div>
+    <div id="scanResult" style="margin-top:12px;display:none">
+      <div id="scanResultInner"></div>
+    </div>
+  </div>
+
   <!-- Summary stats -->
   <div class="summary">
     <div class="stat-card">

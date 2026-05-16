@@ -1,0 +1,5 @@
+# Dev/docs only — not needed in the published package
+docs/
+DEMO.md
+*.html
+.claude/

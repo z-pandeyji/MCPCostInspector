@@ -219,5 +219,97 @@ document.getElementById('modelSelect').addEventListener('change', () => {
   renderTable(allServers);
 });
 
+// ─── Website MCP Scanner ────────────────────────────────────────────────────
+
+function renderScanResult(data) {
+  const icon   = data.mcpEnabled ? '✅' : '❌';
+  const color  = data.mcpEnabled ? '#10b981' : '#f87171';
+  const active = data.endpoints.filter(e => e.found);
+
+  const endpointRows = data.endpoints.map(e => {
+    const dot   = e.found ? '🟢' : '⚪';
+    const label = e.found
+      ? `<strong style="color:#10b981">${e.label}</strong>`
+      : `<span style="color:#475569">${e.label}</span>`;
+    const extra = e.found && e.serverInfo
+      ? ` — <em style="color:#a78bfa">${e.serverInfo.name ?? ''} v${e.serverInfo.version ?? ''}</em>`
+      : e.error ? ` <span style="color:#64748b;font-size:11px">(${e.error})</span>` : '';
+    return `<div style="padding:5px 0;border-bottom:1px solid #1e2030;font-size:13px">${dot} ${label}${extra}</div>`;
+  }).join('');
+
+  const webmcpRows = [
+    data.webmcp.webmcpScript  && '🟢 <strong>WebMCP script tag</strong> found in page HTML',
+    data.webmcp.hasMcpLink    && '🟢 <strong>HTTP Link: rel="mcp"</strong> header present',
+    data.webmcp.metaMcp       && '🟢 <strong>&lt;meta name="mcp"&gt;</strong> tag in HTML',
+    data.webmcp.wellKnownHint && '🟡 <strong>/.well-known/mcp</strong> referenced in HTML',
+  ].filter(Boolean).map(s => `<div style="padding:5px 0;font-size:13px">${s}</div>`).join('');
+
+  return `
+    <div style="background:#1e2030;border-radius:8px;padding:16px 18px">
+      <div style="font-size:15px;font-weight:700;color:${color};margin-bottom:12px">
+        ${icon} ${data.hostname} — ${data.summary}
+      </div>
+      <div style="margin-bottom:10px">
+        <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px">Endpoint Probes</div>
+        ${endpointRows}
+      </div>
+      ${webmcpRows ? `<div style="margin-top:10px">
+        <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px">HTML / Header Signals</div>
+        ${webmcpRows}
+      </div>` : ''}
+      ${active.length > 0 ? `<div style="margin-top:12px;padding:10px;background:#0f1117;border-radius:6px;font-size:12px;color:#64748b">
+        💡 <strong style="color:#a78bfa">MCP found!</strong> You can now paste
+        <code style="color:#34d399">${active[0].url}</code>
+        into the Inspect bar above to fetch its tool list and token cost.
+      </div>` : ''}
+    </div>`;
+}
+
+async function scanWebsite() {
+  const url      = document.getElementById('scanUrlInput').value.trim();
+  const statusEl = document.getElementById('scanStatus');
+  const resultEl = document.getElementById('scanResult');
+  const innerEl  = document.getElementById('scanResultInner');
+
+  if (!url) {
+    statusEl.textContent = 'Enter a website URL first.';
+    statusEl.className   = 'status-line err';
+    return;
+  }
+
+  // Normalise: add https:// if missing
+  const normalised = url.startsWith('http') ? url : `https://${url}`;
+
+  statusEl.innerHTML = '<span class="spinner"></span> Scanning…';
+  statusEl.className = 'status-line';
+  resultEl.style.display = 'none';
+
+  try {
+    const res  = await fetch('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: normalised }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    statusEl.textContent = data.mcpEnabled
+      ? `✓ Scan complete — MCP detected on ${data.hostname}`
+      : `✓ Scan complete — no MCP found on ${data.hostname}`;
+    statusEl.className = data.mcpEnabled ? 'status-line ok' : 'status-line';
+
+    innerEl.innerHTML      = renderScanResult(data);
+    resultEl.style.display = 'block';
+  } catch (err) {
+    statusEl.textContent = `✗ ${err.message}`;
+    statusEl.className   = 'status-line err';
+  }
+}
+
+// Allow Enter key in scan input
+document.getElementById('scanUrlInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') scanWebsite();
+});
+
 // Load on startup
 loadServers();
