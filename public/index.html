@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP Cost Inspector</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,sans-serif;background:#0f1117;color:#e2e8f0;min-height:100vh}
+
+  /* Header */
+  header{background:#13151f;border-bottom:1px solid #1e2030;padding:14px 28px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:20}
+  .logo{font-size:18px;font-weight:700;color:#7c3aed}
+  .tagline{font-size:12px;color:#475569;flex:1}
+  select,input,button{font:inherit;background:#1e2030;color:#e2e8f0;border:1px solid #374151;border-radius:6px;padding:7px 11px}
+  select:focus,input:focus{outline:2px solid #7c3aed;border-color:transparent}
+  button{cursor:pointer;font-weight:600;transition:background .15s,opacity .15s}
+  button.primary{background:#7c3aed;color:#fff;border:none}
+  button.primary:hover{background:#6d28d9}
+  button.ghost{background:transparent;color:#94a3b8;border:1px solid #374151}
+  button.ghost:hover{background:#1e2030;color:#e2e8f0}
+
+  /* Layout */
+  .main{max-width:1100px;margin:0 auto;padding:24px 28px}
+
+  /* Inspect bar */
+  .card{background:#13151f;border:1px solid #1e2030;border-radius:10px;padding:18px 22px;margin-bottom:20px}
+  .card-title{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.1em;margin-bottom:12px}
+  .inspect-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .inspect-row input{flex:1;min-width:200px}
+  .inspect-row .sep{color:#475569;font-size:13px}
+  .status-line{font-size:13px;color:#64748b;margin-top:10px;min-height:20px}
+  .status-line.ok{color:#10b981}
+  .status-line.err{color:#f87171}
+
+  /* Summary cards */
+  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:20px}
+  .stat-card{background:#13151f;border:1px solid #1e2030;border-radius:10px;padding:16px 20px}
+  .stat-label{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+  .stat-value{font-size:24px;font-weight:700}
+  .stat-value.ok{color:#10b981}
+  .stat-value.warn{color:#f59e0b}
+  .stat-value.danger{color:#ef4444}
+
+  /* Context bar */
+  .bar-wrap{background:#1e2030;border-radius:8px;height:26px;overflow:hidden;margin:10px 0}
+  .bar{height:26px;border-radius:8px;transition:width .5s ease,background .3s;width:0;background:#10b981}
+  .bar.warn{background:#f59e0b}
+  .bar.danger{background:#ef4444}
+  .bar-meta{font-size:13px;color:#64748b}
+
+  /* Table */
+  .table-wrap{background:#13151f;border:1px solid #1e2030;border-radius:10px;overflow:hidden;margin-bottom:16px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{padding:10px 14px;text-align:left;color:#64748b;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.07em;background:#13151f;border-bottom:1px solid #1e2030}
+  td{padding:11px 14px;border-bottom:1px solid #1e2030}
+  tr:last-child td{border-bottom:none}
+  tr.server-row{cursor:pointer;transition:background .1s}
+  tr.server-row:hover{background:#1a1d2e}
+  tr.disabled-row{opacity:.4}
+  tr.error-row td:not(.err-cell){color:#94a3b8}
+  .err-cell{color:#f87171;font-size:12px}
+  tr.detail-row td{background:#0b0d14;padding:0}
+  .detail-inner{display:none;padding:14px 18px}
+  .detail-inner.open{display:block}
+  .tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px}
+  .tool-chip{background:#1e2030;border-radius:6px;padding:8px 12px}
+  .tool-name{color:#a78bfa;font-size:13px;font-weight:600}
+  .tool-tok{color:#64748b;font-size:12px;margin-top:2px}
+  tfoot td{font-weight:700;background:#0f1117;border-top:2px solid #374151}
+
+  /* Badges */
+  .badge{font-size:11px;padding:2px 7px;border-radius:99px;margin-left:5px;vertical-align:middle}
+  .badge-default{background:#374151;color:#94a3b8}
+  .badge-warn{background:#451a03;color:#fcd34d}
+  .badge-global{background:#1e3a5f;color:#60a5fa}
+  .badge-project{background:#1a3327;color:#34d399}
+  .badge-manual{background:#2d1f3d;color:#a78bfa}
+
+  /* Actions row */
+  .actions{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-bottom:28px}
+  .save-status{font-size:13px;color:#64748b;flex:1}
+  .save-status.ok{color:#10b981}
+  .save-status.err{color:#f87171}
+
+  /* Out of scope */
+  .oos{background:#13151f;border:1px solid #1e2030;border-radius:10px;padding:20px 24px}
+  .oos .card-title{margin-bottom:14px}
+  .oos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+  .oos-item{background:#1e2030;border-radius:8px;padding:13px 15px}
+  .oos-item .oos-name{font-weight:700;color:#64748b;font-size:13px;margin-bottom:4px}
+  .oos-item .oos-desc{color:#475569;font-size:12px;line-height:1.55}
+
+  /* Empty / spinner */
+  .empty{text-align:center;padding:52px;color:#475569;font-size:14px}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid #374151;border-top-color:#7c3aed;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">🔍 MCP Cost Inspector</span>
+  <span class="tagline">Token cost &amp; context window analyzer for MCP / WebMCP servers</span>
+  <select id="modelSelect" title="Select model for pricing">
+    <option value="claude-sonnet-4-6" selected>Sonnet 4.6 — $3 / 1M</option>
+    <option value="claude-opus-4-7">Opus 4.7 — $15 / 1M</option>
+    <option value="claude-haiku-4-5">Haiku 4.5 — $0.80 / 1M</option>
+  </select>
+  <button class="ghost" onclick="loadServers()">↻ Refresh</button>
+</header>
+
+<div class="main">
+
+  <!-- Inspect any server -->
+  <div class="card">
+    <div class="card-title">Inspect a Server</div>
+    <div class="inspect-row">
+      <input id="urlInput" type="text" placeholder="HTTP URL — https://your-mcp-server.com/mcp">
+      <span class="sep">or</span>
+      <input id="cmdInput" type="text" placeholder="stdio command — npx -y @modelcontextprotocol/server-filesystem /tmp">
+      <button class="primary" onclick="inspectServer()">Inspect</button>
+    </div>
+    <div id="inspectStatus" class="status-line"></div>
+  </div>
+
+  <!-- Summary stats -->
+  <div class="summary">
+    <div class="stat-card">
+      <div class="stat-label">Servers</div>
+      <div class="stat-value" id="totalServers">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Tools</div>
+      <div class="stat-value" id="totalTools">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Tokens</div>
+      <div class="stat-value" id="totalTokens">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Cost / Turn</div>
+      <div class="stat-value" id="totalCost">—</div>
+    </div>
+  </div>
+
+  <!-- Context window bar -->
+  <div class="card">
+    <div class="card-title">Context Window — 200k tokens</div>
+    <div class="bar-wrap"><div class="bar" id="ctxBar"></div></div>
+    <div class="bar-meta" id="ctxMeta">Loading…</div>
+  </div>
+
+  <!-- Servers table -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Server</th>
+          <th>Type</th>
+          <th>Tools</th>
+          <th>Tokens</th>
+          <th>Cost / Turn</th>
+          <th>Dupes</th>
+        </tr>
+      </thead>
+      <tbody id="serverBody">
+        <tr><td colspan="6" class="empty"><span class="spinner"></span> Loading servers…</td></tr>
+      </tbody>
+      <tfoot id="serverFoot"></tfoot>
+    </table>
+  </div>
+
+  <!-- Actions -->
+  <div class="actions">
+    <span class="save-status" id="saveStatus"></span>
+    <button class="ghost" onclick="saveReport()">💾 Save HTML Report</button>
+  </div>
+
+  <!-- Out of scope -->
+  <div class="oos">
+    <div class="card-title">📋 Out of Scope — v1</div>
+    <div class="oos-grid">
+      <div class="oos-item">
+        <div class="oos-name">TypeScript / Build Pipeline</div>
+        <div class="oos-desc">Plain JS intentionally — every file readable top-to-bottom with no compilation step needed</div>
+      </div>
+      <div class="oos-item">
+        <div class="oos-name">OAuth / Remote Auth</div>
+        <div class="oos-desc">Remote MCP servers requiring OAuth or API keys — URL entry works for public / local endpoints only</div>
+      </div>
+      <div class="oos-item">
+        <div class="oos-name">Historical Snapshots</div>
+        <div class="oos-desc">SQLite-backed cost history and trend charts across multiple runs over time</div>
+      </div>
+      <div class="oos-item">
+        <div class="oos-name">CI/CD Integration</div>
+        <div class="oos-desc">Programmatic JSON output, exit codes for cost thresholds, GitHub Actions support</div>
+      </div>
+      <div class="oos-item">
+        <div class="oos-name">Markdown Export</div>
+        <div class="oos-desc">HTML report is sufficient for sharing; Markdown table export is planned for v2</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
