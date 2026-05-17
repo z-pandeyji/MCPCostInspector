@@ -5,7 +5,8 @@ const PRICING = {
 };
 const CONTEXT_WINDOW = 200_000;
 
-let allServers = [];
+let allServers      = [];
+let registryServers = [];
 
 const $ = id => document.getElementById(id);
 
@@ -18,7 +19,7 @@ function recalcCosts(servers, model) {
   return servers.map(s => ({ ...s, costPerTurn: (s.tokenCount ?? 0) * (price / 1_000_000) }));
 }
 
-// ─── Summary + bar ───────────────────────────────────────────────────────────
+// ─── Summary + bar ────────────────────────────────────────────────────────────
 
 function updateSummary(servers) {
   const totalTokens = servers.reduce((s, r) => s + (r.tokenCount ?? 0), 0);
@@ -41,27 +42,59 @@ function updateSummary(servers) {
 
   $('ctxMeta').textContent =
     `${pct.toFixed(1)}% used  ·  ${fmt(totalTokens)} of ${fmt(CONTEXT_WINDOW)} tokens  ·  ${fmtCost(totalCost)} per conversation turn`;
+
+  applyBudget();
 }
 
-// ─── Table ───────────────────────────────────────────────────────────────────
+// ─── Capability detail rendering ─────────────────────────────────────────────
+
+function renderCapList(items, type) {
+  if (!items?.length) return '';
+  const icons  = { tool: '🔧', resource: '📄', prompt: '💬' };
+  const labels = { tool: 'Tools', resource: 'Resources', prompt: 'Prompts' };
+  const sorted = [...items].sort((a, b) => (b.tokenCount ?? 0) - (a.tokenCount ?? 0));
+  return `
+    <div style="margin-top:12px">
+      <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">
+        ${icons[type]} ${labels[type]}
+      </div>
+      <div class="tool-grid">
+        ${sorted.map(i => `
+          <div class="tool-chip">
+            <div class="tool-name">${i.name ?? i.uri ?? '—'}</div>
+            <div class="tool-tok">${fmt(i.tokenCount ?? 0)} tokens</div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
 
 function renderDetail(s) {
   if (s.error) return `<p style="font-size:13px;color:var(--red);padding:4px 0">${s.error}</p>`;
-  if (!s.tools?.length) return `<p style="font-size:13px;color:var(--text3)">No tools returned.</p>`;
-  const items = [...s.tools]
-    .sort((a, b) => b.tokenCount - a.tokenCount)
-    .map(t => `<div class="tool-chip">
-      <div class="tool-name">${t.name}</div>
-      <div class="tool-tok">${fmt(t.tokenCount)} tokens</div>
-    </div>`)
-    .join('');
-  return `<div class="tool-grid">${items}</div>`;
+
+  const bd = s.tokenBreakdown ?? {};
+  const summaryRow = (s.toolCount || s.resourceCount || s.promptCount) ? `
+    <div style="display:flex;gap:20px;font-size:12px;color:var(--text2);flex-wrap:wrap">
+      <span>🔧 ${s.toolCount ?? 0} tools — ${fmt(bd.toolTokens ?? 0)} tokens</span>
+      <span>📄 ${s.resourceCount ?? 0} resources — ${fmt(bd.resourceTokens ?? 0)} tokens</span>
+      <span>💬 ${s.promptCount ?? 0} prompts — ${fmt(bd.promptTokens ?? 0)} tokens</span>
+    </div>` : '';
+
+  const toolsHtml     = renderCapList(s.tools,     'tool');
+  const resourcesHtml = renderCapList(s.resources, 'resource');
+  const promptsHtml   = renderCapList(s.prompts,   'prompt');
+
+  if (!toolsHtml && !resourcesHtml && !promptsHtml) {
+    return `<p style="font-size:13px;color:var(--text3)">No capabilities returned.</p>`;
+  }
+  return summaryRow + toolsHtml + resourcesHtml + promptsHtml;
 }
 
 function toggleDetail(i) {
-  const el = document.getElementById(`detail-${i}`);
+  const el = $(`detail-${i}`);
   if (el) el.classList.toggle('open');
 }
+
+// ─── Table ────────────────────────────────────────────────────────────────────
 
 function renderTable(servers) {
   const tbody = $('serverBody');
@@ -70,7 +103,7 @@ function renderTable(servers) {
   if (!servers.length) {
     tbody.innerHTML = `<tr><td colspan="6" class="empty">
       No MCP servers found in config files.<br>
-      Use the Inspect bar above to add a server, or add one to your <code>claude_desktop_config.json</code>.
+      Use the Inspect bar, or add a server to <code>claude_desktop_config.json</code>.
     </td></tr>`;
     tfoot.innerHTML = '';
     updateSummary([]);
@@ -82,19 +115,24 @@ function renderTable(servers) {
     const srcBadge  = `<span class="badge badge-${s.source ?? 'manual'}">${s.source ?? 'manual'}</span>`;
     const dupeBadge = dupeCount > 0 ? `<span class="badge badge-warn">⚠ ${dupeCount} dupe${dupeCount > 1 ? 's' : ''}</span>` : '';
     const disBadge  = !s.enabled ? `<span class="badge badge-default">disabled</span>` : '';
-    const noteCell  = s.error
+
+    // Capability note in the Notes column
+    const capNote = s.error
       ? `<span class="err-text">${s.error}</span>`
-      : (dupeCount ? `${dupeCount} duplicate${dupeCount > 1 ? 's' : ''}` : '—');
+      : [
+          s.resourceCount > 0 && `📄 ${s.resourceCount}`,
+          s.promptCount   > 0 && `💬 ${s.promptCount}`,
+        ].filter(Boolean).join('  ') || '—';
 
     return `
       <tr class="server-row ${!s.enabled ? 'disabled-row' : ''} ${s.error ? 'error-row' : ''}"
-          onclick="toggleDetail(${i})" title="Click to expand tools">
+          onclick="toggleDetail(${i})" title="Click to expand capabilities">
         <td><strong>${s.name}</strong>${disBadge}${dupeBadge}${srcBadge}</td>
         <td><span style="font-family:monospace;font-size:12px">${s.transport ?? '—'}</span></td>
         <td>${s.toolCount ?? 0}</td>
         <td>${fmt(s.tokenCount ?? 0)}</td>
         <td>${fmtCost(s.costPerTurn ?? 0)}</td>
-        <td style="font-size:12px">${noteCell}</td>
+        <td style="font-size:12px">${capNote}</td>
       </tr>
       <tr class="detail-row">
         <td colspan="6"><div class="detail-inner" id="detail-${i}">${renderDetail(s)}</div></td>
@@ -116,7 +154,7 @@ function renderTable(servers) {
   updateSummary(servers);
 }
 
-// ─── Load servers ─────────────────────────────────────────────────────────────
+// ─── Load configured servers ─────────────────────────────────────────────────
 
 async function loadServers() {
   $('serverBody').innerHTML = `<tr><td colspan="6" class="empty"><span class="spinner"></span>&nbsp; Connecting to servers…</td></tr>`;
@@ -160,9 +198,15 @@ async function inspectServer() {
     allServers.push(server);
     renderTable(allServers);
 
+    const capSummary = [
+      server.toolCount     && `${server.toolCount} tools`,
+      server.resourceCount && `${server.resourceCount} resources`,
+      server.promptCount   && `${server.promptCount} prompts`,
+    ].filter(Boolean).join(', ');
+
     status.textContent = server.error
       ? `⚠ ${server.name}: ${server.error}`
-      : `✓ ${server.name} — ${server.toolCount} tools, ${fmt(server.tokenCount)} tokens`;
+      : `✓ ${server.name} — ${capSummary} — ${fmt(server.tokenCount)} tokens`;
     status.className = server.error ? 'status-msg err' : 'status-msg ok';
   } catch (err) {
     status.textContent = `✗ ${err.message}`;
@@ -176,7 +220,6 @@ function renderScanResult(data) {
   const hasActive = data.endpoints.some(e => e.found);
   const hasWebMcp = data.webmcp?.webmcpScript || data.webmcp?.hasMcpLink || data.webmcp?.metaMcp;
 
-  // Header
   let headerClass, headerIcon, headerText;
   if (data.platformHint && !data.mcpEnabled) {
     headerClass = 'hint'; headerIcon = '💡';
@@ -236,16 +279,11 @@ async function scanWebsite() {
   const statusEl = $('scanStatus');
   const resultEl = $('scanResult');
 
-  if (!raw) {
-    statusEl.textContent = 'Enter a website URL first.';
-    statusEl.className   = 'status-msg err';
-    return;
-  }
+  if (!raw) { statusEl.textContent = 'Enter a website URL first.'; statusEl.className = 'status-msg err'; return; }
 
   const url = raw.startsWith('http') ? raw : `https://${raw}`;
-
-  statusEl.innerHTML  = '<span class="spinner"></span>&nbsp; Scanning all MCP paths…';
-  statusEl.className  = 'status-msg';
+  statusEl.innerHTML = '<span class="spinner"></span>&nbsp; Scanning all MCP paths…';
+  statusEl.className = 'status-msg';
   resultEl.style.display = 'none';
 
   try {
@@ -264,6 +302,170 @@ async function scanWebsite() {
     statusEl.textContent = `✗ ${err.message}`;
     statusEl.className   = 'status-msg err';
   }
+}
+
+async function inspectFromScan(url) {
+  $('urlInput').value = url;
+  $('cmdInput').value = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  await inspectServer();
+}
+
+// ─── Registry Browser ─────────────────────────────────────────────────────────
+
+async function loadRegistry() {
+  $('registryGrid').innerHTML = `<div class="empty" style="grid-column:1/-1"><span class="spinner"></span>&nbsp; Fetching official registry…</div>`;
+  try {
+    const res  = await fetch('/api/registry');
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    registryServers = data.servers ?? [];
+    $('regCount').textContent = `(${registryServers.length} servers)`;
+    renderRegistry();
+  } catch (err) {
+    $('registryGrid').innerHTML = `<div class="empty" style="grid-column:1/-1;color:var(--red)">Failed: ${err.message}</div>`;
+  }
+}
+
+function renderRegistry() {
+  const q        = ($('regSearch').value ?? '').toLowerCase();
+  const filtered = registryServers.filter(s =>
+    (s.title + ' ' + s.description).toLowerCase().includes(q)
+  );
+
+  if (!filtered.length) {
+    $('registryGrid').innerHTML = `<div class="empty" style="grid-column:1/-1">No servers match "${q}"</div>`;
+    return;
+  }
+
+  $('registryGrid').innerHTML = filtered.map((s, i) => {
+    const idx         = registryServers.indexOf(s);
+    const hasEndpoint = s.remoteUrl || s.command;
+    const costHtml    = s._costBadge ?? '';
+    const transport   = s.remoteUrl
+      ? `🌐 ${s.remoteType ?? 'http'}`
+      : s.command ? `📦 ${s.npmPackage ?? 'npm'}` : '';
+
+    return `<div class="reg-card ${s._added ? 'added' : ''}" id="regcard-${idx}">
+      <div class="reg-card-title">${s.title}</div>
+      <div class="reg-card-desc">${s.description || 'No description.'}</div>
+      <div class="reg-card-meta">
+        ${transport ? `<span>${transport}</span>` : ''}
+        ${s.version ? `<span>v${s.version}</span>` : ''}
+      </div>
+      <div class="reg-cost" id="regcost-${idx}">${costHtml}</div>
+      <div class="reg-card-actions">
+        ${hasEndpoint
+          ? `<button class="btn-ghost btn-sm" onclick="previewRegistry(${idx})">Preview cost</button>`
+          : `<span style="font-size:11px;color:var(--text3)">No endpoint</span>`}
+        ${hasEndpoint
+          ? `<button class="btn-ghost btn-sm" onclick="addFromRegistry(${idx})">+ Add to config</button>`
+          : ''}
+        ${s.sourceUrl
+          ? `<a href="${s.sourceUrl}" target="_blank" style="font-size:11px;color:var(--accent);margin-left:auto">GitHub →</a>`
+          : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function previewRegistry(idx) {
+  const s      = registryServers[idx];
+  const costEl = $(`regcost-${idx}`);
+  costEl.innerHTML = '<span class="spinner"></span>&nbsp; Connecting…';
+
+  try {
+    const body = s.remoteUrl
+      ? { remoteUrl: s.remoteUrl, name: s.title, model: getModel() }
+      : { command: s.command.split(' ')[0], args: s.command.split(' ').slice(1), name: s.title, model: getModel() };
+
+    const res    = await fetch('/api/registry/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const result = await res.json();
+
+    if (result.error) throw new Error(result.error);
+
+    const tokenPct = (result.tokenCount / CONTEXT_WINDOW) * 100;
+    const badgeCls = tokenPct > 10 ? 'big' : 'ok';
+    const badge    = `<span class="reg-cost-badge ${badgeCls}">${fmt(result.tokenCount)} tokens · ${fmtCost(result.costPerTurn)}/turn · ${result.toolCount} tools${result.resourceCount ? ` · ${result.resourceCount} resources` : ''}${result.promptCount ? ` · ${result.promptCount} prompts` : ''}</span>`;
+
+    registryServers[idx] = { ...s, _costBadge: badge, tokenCount: result.tokenCount, toolCount: result.toolCount };
+    costEl.innerHTML = badge;
+  } catch (err) {
+    costEl.innerHTML = `<span style="color:var(--red);font-size:12px">⚠ ${err.message}</span>`;
+  }
+}
+
+async function addFromRegistry(idx) {
+  const s = registryServers[idx];
+  const serverConfig = s.remoteUrl
+    ? { url: s.remoteUrl }
+    : { command: s.command.split(' ')[0], args: s.command.split(' ').slice(1) };
+
+  try {
+    const res  = await fetch('/api/config/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serverName: s.title, serverConfig, target: 'global' }) });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    registryServers[idx] = { ...s, _added: true };
+    const card = $(`regcard-${idx}`);
+    if (card) card.classList.add('added');
+    await loadServers();
+  } catch (err) {
+    alert(`Could not add to config: ${err.message}`);
+  }
+}
+
+// ─── Token Budget Optimizer ───────────────────────────────────────────────────
+
+function applyBudget() {
+  const budget    = parseInt($('budgetInput')?.value) || 20000;
+  const total     = allServers.reduce((s, r) => s + (r.tokenCount ?? 0), 0);
+  const pct       = Math.min((total / budget) * 100, 100);
+  const statusEl  = $('budgetStatus');
+  const barEl     = $('budgetBar');
+
+  if (!statusEl || !barEl) return;
+
+  barEl.style.width = pct + '%';
+  barEl.className   = 'budget-fill' + (pct > 100 ? ' danger' : pct > 75 ? ' warn' : '');
+
+  if (total === 0) {
+    statusEl.textContent = 'Add servers above to see budget impact.';
+    statusEl.style.color = '';
+    return;
+  }
+
+  if (total <= budget) {
+    statusEl.textContent = `✓ Under budget — ${fmt(total)} / ${fmt(budget)} tokens (${pct.toFixed(1)}% used)`;
+    statusEl.style.color = 'var(--green)';
+  } else {
+    const over = total - budget;
+    statusEl.textContent = `✗ Over budget by ${fmt(over)} tokens — reduce your MCP setup or increase limit`;
+    statusEl.style.color = 'var(--red)';
+  }
+}
+
+function optimizeBudget() {
+  const budget = parseInt($('budgetInput')?.value) || 20000;
+  const total  = allServers.reduce((s, r) => s + (r.tokenCount ?? 0), 0);
+
+  if (total <= budget) { alert('✓ Already within your token budget!'); return; }
+
+  const sorted   = [...allServers].sort((a, b) => (b.tokenCount ?? 0) - (a.tokenCount ?? 0));
+  const toRemove = [];
+  let running    = total;
+
+  for (const s of sorted) {
+    if (running <= budget) break;
+    toRemove.push({ name: s.name, tokens: s.tokenCount ?? 0 });
+    running -= s.tokenCount ?? 0;
+  }
+
+  const lines = toRemove.map(s => `  • ${s.name}  (${fmt(s.tokens)} tokens)`).join('\n');
+  alert(
+    `To fit within ${fmt(budget)} tokens, remove:\n\n${lines}\n\n` +
+    `This would reduce usage from ${fmt(total)} → ${fmt(running)} tokens.`
+  );
 }
 
 // ─── Save report ──────────────────────────────────────────────────────────────
@@ -285,14 +487,6 @@ async function saveReport() {
   }
 }
 
-// One-click: auto-fill the inspect bar and run it from the scan hint box
-async function inspectFromScan(url) {
-  $('urlInput').value = url;
-  $('cmdInput').value = '';
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-  await inspectServer();
-}
-
 // ─── Wiring ───────────────────────────────────────────────────────────────────
 
 $('modelSelect').addEventListener('change', () => {
@@ -300,8 +494,11 @@ $('modelSelect').addEventListener('change', () => {
   renderTable(allServers);
 });
 
+$('regSearch').addEventListener('input', renderRegistry);
 $('scanUrlInput').addEventListener('keydown', e => { if (e.key === 'Enter') scanWebsite(); });
 $('urlInput').addEventListener('keydown',     e => { if (e.key === 'Enter') inspectServer(); });
 $('cmdInput').addEventListener('keydown',     e => { if (e.key === 'Enter') inspectServer(); });
 
+// Load on startup
 loadServers();
+loadRegistry();

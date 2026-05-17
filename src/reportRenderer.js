@@ -14,6 +14,11 @@ export function generateReport(servers, model = 'claude-sonnet-4-6') {
 
   const rows = servers.map(s => {
     const dupeCount = s.duplicates?.length ?? 0;
+    const bd        = s.tokenBreakdown ?? {};
+    const capNote   = [
+      s.resourceCount > 0 && `📄 ${s.resourceCount} res`,
+      s.promptCount   > 0 && `💬 ${s.promptCount} prompts`,
+    ].filter(Boolean).join('  ') || '';
     return `
     <tr class="${!s.enabled ? 'dim' : ''}">
       <td>
@@ -21,10 +26,19 @@ export function generateReport(servers, model = 'claude-sonnet-4-6') {
         ${!s.enabled ? '<span class="badge">disabled</span>' : ''}
         ${dupeCount > 0 ? `<span class="badge warn">⚠ ${dupeCount} dupe${dupeCount > 1 ? 's' : ''}</span>` : ''}
         ${s.source ? `<span class="badge src-${s.source}">${s.source}</span>` : ''}
+        ${capNote ? `<br><span style="font-size:11px;color:#9ca3af;margin-top:2px;display:inline-block">${capNote}</span>` : ''}
       </td>
       <td><code>${s.transport ?? '—'}</code></td>
-      <td>${s.toolCount ?? 0}</td>
-      <td>${(s.tokenCount ?? 0).toLocaleString()}</td>
+      <td>
+        🔧 ${s.toolCount ?? 0}
+        ${s.resourceCount > 0 ? `<br><span style="font-size:11px;color:#9ca3af">📄 ${s.resourceCount}</span>` : ''}
+        ${s.promptCount   > 0 ? `<br><span style="font-size:11px;color:#9ca3af">💬 ${s.promptCount}</span>` : ''}
+      </td>
+      <td>
+        ${(s.tokenCount ?? 0).toLocaleString()}
+        ${bd.resourceTokens > 0 ? `<br><span style="font-size:11px;color:#9ca3af">+${bd.resourceTokens.toLocaleString()} resources</span>` : ''}
+        ${bd.promptTokens   > 0 ? `<br><span style="font-size:11px;color:#9ca3af">+${bd.promptTokens.toLocaleString()} prompts</span>` : ''}
+      </td>
       <td>$${(s.costPerTurn ?? 0).toFixed(6)}</td>
       <td style="font-size:12px;color:#ef4444">${s.error ?? ''}</td>
     </tr>`;

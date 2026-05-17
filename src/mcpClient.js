@@ -14,41 +14,27 @@ function withTimeout(promise, ms, label) {
   ]);
 }
 
-async function tryStreamableHttp(url) {
+async function connectClient(serverConfig) {
   const client = new Client(
     { name: 'mcp-cost-inspector', version: '1.0.0' },
     { capabilities: {} }
   );
-  const transport = new StreamableHTTPClientTransport(new URL(url));
-  await withTimeout(client.connect(transport), TIMEOUT_MS, url);
-  return client;
-}
-
-async function trySSE(url) {
-  const client = new Client(
-    { name: 'mcp-cost-inspector', version: '1.0.0' },
-    { capabilities: {} }
-  );
-  const transport = new SSEClientTransport(new URL(url));
-  await withTimeout(client.connect(transport), TIMEOUT_MS, url);
-  return client;
-}
-
-export async function fetchTools(serverConfig) {
-  let client;
 
   if (serverConfig.transport === 'http') {
-    // Try Streamable HTTP first (modern), fall back to SSE (legacy)
+    // Try Streamable HTTP first, fall back to SSE
     try {
-      client = await tryStreamableHttp(serverConfig.url);
+      const transport = new StreamableHTTPClientTransport(new URL(serverConfig.url));
+      await withTimeout(client.connect(transport), TIMEOUT_MS, serverConfig.name);
     } catch {
-      client = await trySSE(serverConfig.url);
+      const sseClient = new Client(
+        { name: 'mcp-cost-inspector', version: '1.0.0' },
+        { capabilities: {} }
+      );
+      const transport = new SSEClientTransport(new URL(serverConfig.url));
+      await withTimeout(sseClient.connect(transport), TIMEOUT_MS, serverConfig.name);
+      return sseClient;
     }
   } else {
-    client = new Client(
-      { name: 'mcp-cost-inspector', version: '1.0.0' },
-      { capabilities: {} }
-    );
     const transport = new StdioClientTransport({
       command: serverConfig.command,
       args: serverConfig.args ?? [],
@@ -57,12 +43,33 @@ export async function fetchTools(serverConfig) {
     await withTimeout(client.connect(transport), TIMEOUT_MS, serverConfig.name);
   }
 
+  return client;
+}
+
+// Full capability scan — Tools + Resources + Prompts
+// All three capability types load into the context window on every turn
+export async function fetchCapabilities(serverConfig) {
+  const client = await connectClient(serverConfig);
   try {
-    const result = await client.listTools();
+    const [toolsRes, resourcesRes, promptsRes] = await Promise.allSettled([
+      client.listTools(),
+      client.listResources(),
+      client.listPrompts(),
+    ]);
     await client.close();
-    return result.tools ?? [];
+    return {
+      tools:     toolsRes.status     === 'fulfilled' ? (toolsRes.value.tools     ?? []) : [],
+      resources: resourcesRes.status === 'fulfilled' ? (resourcesRes.value.resources ?? []) : [],
+      prompts:   promptsRes.status   === 'fulfilled' ? (promptsRes.value.prompts  ?? []) : [],
+    };
   } catch (err) {
     try { await client.close(); } catch { /* ignore */ }
     throw err;
   }
+}
+
+// Backward-compat wrapper
+export async function fetchTools(serverConfig) {
+  const cap = await fetchCapabilities(serverConfig);
+  return cap.tools;
 }
