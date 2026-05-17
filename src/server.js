@@ -13,7 +13,7 @@ import {
 import { generateReport } from './reportRenderer.js';
 import { scanWebsite } from './websiteScanner.js';
 import { listRegistryServers } from './registryClient.js';
-import { addServerToConfig } from './configWriter.js';
+import { addServerToConfig, removeServerFromConfig } from './configWriter.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -150,6 +150,19 @@ export function startServer(port = 4000) {
     if (!serverName || !serverConfig) return res.status(400).json({ error: 'serverName and serverConfig are required' });
     try {
       const result = addServerToConfig(serverName, serverConfig, target);
+      res.json({ success: true, path: result.path });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // DELETE /api/config/remove — remove a server from claude_desktop_config.json or .mcp.json
+  app.delete('/api/config/remove', (req, res) => {
+    const { serverName, source } = req.body;
+    if (!serverName) return res.status(400).json({ error: 'serverName is required' });
+    const target = source === 'project' ? 'project' : 'global';
+    try {
+      const result = removeServerFromConfig(serverName, target);
       res.json({ success: true, path: result.path });
     } catch (err) {
       res.status(500).json({ error: err.message });

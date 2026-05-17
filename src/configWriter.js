@@ -11,6 +11,20 @@ function desktopConfigPath() {
   return join(home, '.config', 'claude', 'claude_desktop_config.json');
 }
 
+export function removeServerFromConfig(serverName, target = 'global') {
+  const filePath = target === 'project'
+    ? join(process.cwd(), '.mcp.json')
+    : desktopConfigPath();
+
+  if (!existsSync(filePath)) throw new Error(`Config file not found: ${filePath}`);
+  const existing = JSON.parse(readFileSync(filePath, 'utf8'));
+  if (!existing.mcpServers?.[serverName]) throw new Error(`Server "${serverName}" not found in config`);
+
+  delete existing.mcpServers[serverName];
+  writeFileSync(filePath, JSON.stringify(existing, null, 2), 'utf8');
+  return { path: filePath };
+}
+
 export function addServerToConfig(serverName, serverConfig, target = 'global') {
   const filePath = target === 'project'
     ? join(process.cwd(), '.mcp.json')

@@ -124,10 +124,22 @@ function renderTable(servers) {
           s.promptCount   > 0 && `💬 ${s.promptCount}`,
         ].filter(Boolean).join('  ') || '—';
 
+    // Only show remove button for servers that came from a config file (not manually inspected)
+    const canRemove = s.source === 'global' || s.source === 'project';
+    const removeBtn = canRemove
+      ? `<button onclick="event.stopPropagation();removeServer('${s.name.replace(/'/g, "\\'")}','${s.source}')"
+           style="font-size:11px;padding:2px 8px;background:transparent;border:1px solid var(--border2);border-radius:5px;cursor:pointer;color:var(--text3)" title="Remove from config">✕ Remove</button>`
+      : '';
+
     return `
       <tr class="server-row ${!s.enabled ? 'disabled-row' : ''} ${s.error ? 'error-row' : ''}"
           onclick="toggleDetail(${i})" title="Click to expand capabilities">
-        <td><strong>${s.name}</strong>${disBadge}${dupeBadge}${srcBadge}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div><strong>${s.name}</strong>${disBadge}${dupeBadge}${srcBadge}</div>
+            ${removeBtn}
+          </div>
+        </td>
         <td><span style="font-family:monospace;font-size:12px">${s.transport ?? '—'}</span></td>
         <td>${s.toolCount ?? 0}</td>
         <td>${fmt(s.tokenCount ?? 0)}</td>
@@ -152,6 +164,24 @@ function renderTable(servers) {
   </tr>`;
 
   updateSummary(servers);
+}
+
+// ─── Remove server from config ────────────────────────────────────────────────
+
+async function removeServer(name, source) {
+  if (!confirm(`Remove "${name}" from your ${source === 'project' ? '.mcp.json' : 'Claude Desktop config'}?\n\nThis will remove it from the config file. Restart Claude to take effect.`)) return;
+  try {
+    const res  = await fetch('/api/config/remove', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ serverName: name, source }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    await loadServers();
+  } catch (err) {
+    alert(`Could not remove server: ${err.message}`);
+  }
 }
 
 // ─── Load configured servers ─────────────────────────────────────────────────
@@ -338,13 +368,15 @@ function renderRegistry() {
     return;
   }
 
-  $('registryGrid').innerHTML = filtered.map((s, i) => {
+  $('registryGrid').innerHTML = filtered.map((s) => {
     const idx         = registryServers.indexOf(s);
     const hasEndpoint = s.remoteUrl || s.command;
     const costHtml    = s._costBadge ?? '';
     const transport   = s.remoteUrl
       ? `🌐 ${s.remoteType ?? 'http'}`
       : s.command ? `📦 ${s.npmPackage ?? 'npm'}` : '';
+    // Disable "Add to config" if we know it needs auth
+    const needsAuth   = s._needsAuth === true;
 
     return `<div class="reg-card ${s._added ? 'added' : ''}" id="regcard-${idx}">
       <div class="reg-card-title">${s.title}</div>
@@ -357,10 +389,12 @@ function renderRegistry() {
       <div class="reg-card-actions">
         ${hasEndpoint
           ? `<button class="btn-ghost btn-sm" onclick="previewRegistry(${idx})">Preview cost</button>`
-          : `<span style="font-size:11px;color:var(--text3)">No endpoint</span>`}
-        ${hasEndpoint
+          : `<span style="font-size:11px;color:var(--text3)">No public endpoint</span>`}
+        ${hasEndpoint && !needsAuth
           ? `<button class="btn-ghost btn-sm" onclick="addFromRegistry(${idx})">+ Add to config</button>`
-          : ''}
+          : needsAuth
+            ? `<span style="font-size:11px;color:var(--text3)" title="Add your API key in claude_desktop_config.json">🔒 Needs API key</span>`
+            : ''}
         ${s.sourceUrl
           ? `<a href="${s.sourceUrl}" target="_blank" style="font-size:11px;color:var(--accent);margin-left:auto">GitHub →</a>`
           : ''}
@@ -382,7 +416,18 @@ async function previewRegistry(idx) {
     const res    = await fetch('/api/registry/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const result = await res.json();
 
-    if (result.error) throw new Error(result.error);
+    if (result.error) {
+      const isAuth = result.error.includes('401') || result.error.includes('403') || result.error.includes('auth');
+      if (isAuth) {
+        // Mark as needing auth — re-render card to replace "Add to config" with lock icon
+        registryServers[idx] = { ...s, _needsAuth: true };
+        costEl.innerHTML = `<span style="color:var(--yellow);font-size:12px">🔒 Requires API key — configure manually</span>`;
+        renderRegistry();
+      } else {
+        costEl.innerHTML = `<span style="color:var(--red);font-size:12px">⚠ ${result.error}</span>`;
+      }
+      return;
+    }
 
     const tokenPct = (result.tokenCount / CONTEXT_WINDOW) * 100;
     const badgeCls = tokenPct > 10 ? 'big' : 'ok';
