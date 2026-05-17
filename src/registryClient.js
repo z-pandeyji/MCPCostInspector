@@ -32,14 +32,29 @@ function normalizeEntry(entry) {
   };
 }
 
+const META_KEY = 'io.modelcontextprotocol.registry/official';
+
 export async function listRegistryServers() {
   if (cache && Date.now() - cacheTime < CACHE_TTL_MS) return cache;
 
   const res = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`Registry returned ${res.status}`);
 
-  const data = await res.json();
-  cache     = (data.servers ?? []).map(normalizeEntry);
+  const data    = await res.json();
+  const entries = data.servers ?? [];
+
+  // Keep only the latest version of each server name.
+  // Prefer isLatest=true; fall back to keeping the last entry for that name.
+  const byName = new Map();
+  for (const entry of entries) {
+    const name     = (entry.server ?? entry).name;
+    const isLatest = entry._meta?.[META_KEY]?.isLatest === true;
+    if (!byName.has(name) || isLatest) {
+      byName.set(name, entry);
+    }
+  }
+
+  cache     = [...byName.values()].map(normalizeEntry);
   cacheTime = Date.now();
   return cache;
 }
