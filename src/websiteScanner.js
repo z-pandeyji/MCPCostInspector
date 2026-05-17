@@ -90,11 +90,14 @@ async function probeEndpoint(url) {
     let serverInfo = null;
     try {
       const text = await res.text();
-      // Strip SSE prefix if present
-      const jsonStr = text.startsWith('data:') ? text.replace(/^data:\s*/m, '') : text;
+      // SSE responses look like: "event: message\ndata: {...}\n\n"
+      // Plain JSON responses look like: "{...}"
+      // Extract the first data: line, or use the text directly
+      const dataLine = text.split('\n').find(l => l.startsWith('data:'));
+      const jsonStr  = dataLine ? dataLine.replace(/^data:\s*/, '') : text;
       const json = JSON.parse(jsonStr);
       serverInfo = json?.result?.serverInfo ?? null;
-    } catch { /* response may be streaming */ }
+    } catch { /* response may be streaming or non-JSON */ }
 
     return { found: true, status: res.status, contentType, serverInfo };
   } catch (err) {
