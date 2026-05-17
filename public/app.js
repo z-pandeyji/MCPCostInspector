@@ -214,7 +214,12 @@ function renderScanResult(data) {
   const activeEndpoints = data.endpoints.filter(e => e.found);
   const hintBox = activeEndpoints.length ? `
     <div class="scan-hint-box">
-      💡 MCP endpoint found — paste <code>${activeEndpoints[0].url}</code> into the Inspect bar above to fetch its tool list and token cost.
+      💡 MCP endpoint found at <code>${activeEndpoints[0].url}</code>
+      &nbsp;
+      <button onclick="inspectFromScan('${activeEndpoints[0].url}')"
+        style="font-size:11px;font-weight:600;padding:4px 10px;background:#6366f1;color:#fff;border:none;border-radius:6px;cursor:pointer">
+        → Inspect &amp; get token cost
+      </button>
     </div>` : '';
 
   return `
@@ -278,6 +283,14 @@ async function saveReport() {
     statusEl.textContent = `✗ ${err.message}`;
     statusEl.className   = 'save-status err';
   }
+}
+
+// One-click: auto-fill the inspect bar and run it from the scan hint box
+async function inspectFromScan(url) {
+  $('urlInput').value = url;
+  $('cmdInput').value = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  await inspectServer();
 }
 
 // ─── Wiring ───────────────────────────────────────────────────────────────────
