@@ -5,172 +5,266 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MCP Cost Inspector</title>
 <style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,sans-serif;background:#0f1117;color:#e2e8f0;min-height:100vh}
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-  /* Header */
-  header{background:#13151f;border-bottom:1px solid #1e2030;padding:14px 28px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:20}
-  .logo{font-size:18px;font-weight:700;color:#7c3aed}
-  .tagline{font-size:12px;color:#475569;flex:1}
-  select,input,button{font:inherit;background:#1e2030;color:#e2e8f0;border:1px solid #374151;border-radius:6px;padding:7px 11px}
-  select:focus,input:focus{outline:2px solid #7c3aed;border-color:transparent}
-  button{cursor:pointer;font-weight:600;transition:background .15s,opacity .15s}
-  button.primary{background:#7c3aed;color:#fff;border:none}
-  button.primary:hover{background:#6d28d9}
-  button.ghost{background:transparent;color:#94a3b8;border:1px solid #374151}
-  button.ghost:hover{background:#1e2030;color:#e2e8f0}
+  :root {
+    --bg:       #f8f9fc;
+    --surface:  #ffffff;
+    --border:   #e8eaf0;
+    --border2:  #d1d5db;
+    --text:     #111827;
+    --text2:    #6b7280;
+    --text3:    #9ca3af;
+    --accent:   #6366f1;
+    --accent-h: #4f46e5;
+    --green:    #10b981;
+    --yellow:   #f59e0b;
+    --red:      #ef4444;
+    --shadow:   0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+    --shadow-md:0 4px 12px rgba(0,0,0,.08);
+  }
 
-  /* Layout */
-  .main{max-width:1100px;margin:0 auto;padding:24px 28px}
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; font-size: 14px; line-height: 1.5; }
 
-  /* Inspect bar */
-  .card{background:#13151f;border:1px solid #1e2030;border-radius:10px;padding:18px 22px;margin-bottom:20px}
-  .card-title{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.1em;margin-bottom:12px}
-  .inspect-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-  .inspect-row input{flex:1;min-width:200px}
-  .inspect-row .sep{color:#475569;font-size:13px}
-  .status-line{font-size:13px;color:#64748b;margin-top:10px;min-height:20px}
-  .status-line.ok{color:#10b981}
-  .status-line.err{color:#f87171}
+  /* ── Header ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    box-shadow: var(--shadow);
+  }
+  .logo { display: flex; align-items: center; gap: 8px; }
+  .logo-icon { width: 28px; height: 28px; background: var(--accent); border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 15px; flex-shrink: 0; }
+  .logo-text { font-weight: 700; font-size: 15px; color: var(--text); letter-spacing: -.01em; }
+  .logo-tag { font-size: 11px; color: var(--text3); font-weight: 400; }
+  .header-spacer { flex: 1; }
 
-  /* Summary cards */
-  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:20px}
-  .stat-card{background:#13151f;border:1px solid #1e2030;border-radius:10px;padding:16px 20px}
-  .stat-label{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
-  .stat-value{font-size:24px;font-weight:700}
-  .stat-value.ok{color:#10b981}
-  .stat-value.warn{color:#f59e0b}
-  .stat-value.danger{color:#ef4444}
+  select, input, button { font: inherit; color: var(--text); border-radius: 8px; outline: none; }
+  select {
+    background: var(--bg);
+    border: 1px solid var(--border2);
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    padding-right: 28px;
+  }
+  select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
 
-  /* Context bar */
-  .bar-wrap{background:#1e2030;border-radius:8px;height:26px;overflow:hidden;margin:10px 0}
-  .bar{height:26px;border-radius:8px;transition:width .5s ease,background .3s;width:0;background:#10b981}
-  .bar.warn{background:#f59e0b}
-  .bar.danger{background:#ef4444}
-  .bar-meta{font-size:13px;color:#64748b}
+  input {
+    background: var(--bg);
+    border: 1px solid var(--border2);
+    padding: 8px 12px;
+    font-size: 13px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,.1); background: #fff; }
+  input::placeholder { color: var(--text3); }
 
-  /* Table */
-  .table-wrap{background:#13151f;border:1px solid #1e2030;border-radius:10px;overflow:hidden;margin-bottom:16px}
-  table{width:100%;border-collapse:collapse;font-size:14px}
-  th{padding:10px 14px;text-align:left;color:#64748b;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.07em;background:#13151f;border-bottom:1px solid #1e2030}
-  td{padding:11px 14px;border-bottom:1px solid #1e2030}
-  tr:last-child td{border-bottom:none}
-  tr.server-row{cursor:pointer;transition:background .1s}
-  tr.server-row:hover{background:#1a1d2e}
-  tr.disabled-row{opacity:.4}
-  tr.error-row td:not(.err-cell){color:#94a3b8}
-  .err-cell{color:#f87171;font-size:12px}
-  tr.detail-row td{background:#0b0d14;padding:0}
-  .detail-inner{display:none;padding:14px 18px}
-  .detail-inner.open{display:block}
-  .tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px}
-  .tool-chip{background:#1e2030;border-radius:6px;padding:8px 12px}
-  .tool-name{color:#a78bfa;font-size:13px;font-weight:600}
-  .tool-tok{color:#64748b;font-size:12px;margin-top:2px}
-  tfoot td{font-weight:700;background:#0f1117;border-top:2px solid #374151}
+  button { cursor: pointer; font-size: 13px; font-weight: 600; padding: 8px 16px; border: none; transition: all .15s; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-h); }
+  .btn-ghost { background: transparent; color: var(--text2); border: 1px solid var(--border2); }
+  .btn-ghost:hover { background: var(--bg); color: var(--text); border-color: var(--border2); }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
 
-  /* Badges */
-  .badge{font-size:11px;padding:2px 7px;border-radius:99px;margin-left:5px;vertical-align:middle}
-  .badge-default{background:#374151;color:#94a3b8}
-  .badge-warn{background:#451a03;color:#fcd34d}
-  .badge-global{background:#1e3a5f;color:#60a5fa}
-  .badge-project{background:#1a3327;color:#34d399}
-  .badge-manual{background:#2d1f3d;color:#a78bfa}
+  /* ── Layout ── */
+  .main { max-width: 1120px; margin: 0 auto; padding: 28px 32px; }
 
-  /* Actions row */
-  .actions{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-bottom:28px}
-  .save-status{font-size:13px;color:#64748b;flex:1}
-  .save-status.ok{color:#10b981}
-  .save-status.err{color:#f87171}
+  /* ── Cards ── */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+  .card-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .card-title { font-weight: 600; font-size: 13px; color: var(--text); }
+  .card-body { padding: 16px 20px; }
+  .card + .card { margin-top: 16px; }
 
-  /* Out of scope */
-  .oos{background:#13151f;border:1px solid #1e2030;border-radius:10px;padding:20px 24px}
-  .oos .card-title{margin-bottom:14px}
-  .oos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
-  .oos-item{background:#1e2030;border-radius:8px;padding:13px 15px}
-  .oos-item .oos-name{font-weight:700;color:#64748b;font-size:13px;margin-bottom:4px}
-  .oos-item .oos-desc{color:#475569;font-size:12px;line-height:1.55}
+  /* ── Input rows ── */
+  .input-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .input-row input { flex: 1; min-width: 180px; }
+  .sep { font-size: 12px; color: var(--text3); font-weight: 500; white-space: nowrap; }
+  .status-msg { margin-top: 10px; font-size: 12px; color: var(--text3); min-height: 18px; display: flex; align-items: center; gap: 6px; }
+  .status-msg.ok  { color: var(--green); }
+  .status-msg.err { color: var(--red); }
 
-  /* Empty / spinner */
-  .empty{text-align:center;padding:52px;color:#475569;font-size:14px}
-  .spinner{display:inline-block;width:14px;height:14px;border:2px solid #374151;border-top-color:#7c3aed;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}
-  @keyframes spin{to{transform:rotate(360deg)}}
+  /* ── Summary stats ── */
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+  @media(max-width:680px){ .stats-grid { grid-template-columns: repeat(2,1fr); } }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .stat-label { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 6px; }
+  .stat-value { font-size: 22px; font-weight: 700; color: var(--text); letter-spacing: -.02em; }
+  .stat-value.ok     { color: var(--green); }
+  .stat-value.warn   { color: var(--yellow); }
+  .stat-value.danger { color: var(--red); }
+
+  /* ── Context bar ── */
+  .bar-track { background: var(--bg); border-radius: 99px; height: 10px; overflow: hidden; margin: 10px 0 6px; }
+  .bar-fill  { height: 10px; border-radius: 99px; background: var(--green); transition: width .5s ease, background .3s; width: 0; }
+  .bar-fill.warn   { background: var(--yellow); }
+  .bar-fill.danger { background: var(--red); }
+  .bar-meta { font-size: 12px; color: var(--text2); }
+
+  /* ── Table ── */
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead tr { background: var(--bg); }
+  th { padding: 10px 16px; text-align: left; font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .07em; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr.server-row:last-child td, tr.detail-row:last-child td { border-bottom: none; }
+  tr.server-row { cursor: pointer; transition: background .1s; }
+  tr.server-row:hover { background: #fafbff; }
+  tr.disabled-row { opacity: .45; }
+  tr.error-row td { color: var(--text2); }
+  .err-text { color: var(--red); font-size: 12px; }
+  tr.detail-row > td { background: var(--bg); padding: 0; border-bottom: 1px solid var(--border); }
+  .detail-inner { display: none; padding: 14px 18px; }
+  .detail-inner.open { display: block; }
+
+  tfoot tr { background: var(--bg); }
+  tfoot td { font-weight: 700; border-top: 1px solid var(--border); border-bottom: none; }
+
+  /* ── Badges ── */
+  .badge { display: inline-flex; align-items: center; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 99px; margin-left: 5px; letter-spacing: .02em; vertical-align: middle; }
+  .badge-default  { background: #f3f4f6; color: #6b7280; }
+  .badge-warn     { background: #fef3c7; color: #92400e; }
+  .badge-global   { background: #ede9fe; color: #5b21b6; }
+  .badge-project  { background: #d1fae5; color: #065f46; }
+  .badge-manual   { background: #e0e7ff; color: #3730a3; }
+
+  /* ── Tool chips ── */
+  .tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px,1fr)); gap: 6px; }
+  .tool-chip { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+  .tool-name { font-size: 12px; font-weight: 600; color: var(--accent); }
+  .tool-tok  { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  /* ── Scanner result ── */
+  .scan-result { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-top: 12px; }
+  .scan-result-header { padding: 12px 16px; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
+  .scan-result-header.ok  { background: #f0fdf4; color: #166534; border-bottom: 1px solid #bbf7d0; }
+  .scan-result-header.fail { background: #fef2f2; color: #991b1b; border-bottom: 1px solid #fecaca; }
+  .scan-result-header.hint { background: #fffbeb; color: #92400e; border-bottom: 1px solid #fde68a; }
+  .scan-probes { padding: 12px 16px; display: grid; gap: 4px; }
+  .probe-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .probe-row:last-child { border-bottom: none; }
+  .probe-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .probe-dot.on  { background: var(--green); }
+  .probe-dot.off { background: #d1d5db; }
+  .probe-label { flex: 1; color: var(--text2); }
+  .probe-label.found { color: var(--text); font-weight: 600; }
+  .probe-server { font-size: 11px; color: var(--accent); margin-left: 4px; }
+  .scan-signals { padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--border); }
+  .signal-title { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+  .signal-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+  .scan-hint-box { padding: 10px 16px; background: #eef2ff; border-top: 1px solid #c7d2fe; font-size: 12px; color: #3730a3; }
+  .scan-hint-box code { background: #c7d2fe; padding: 1px 5px; border-radius: 4px; font-family: monospace; }
+
+  /* ── Actions ── */
+  .actions-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .save-status { font-size: 12px; color: var(--text3); flex: 1; }
+  .save-status.ok  { color: var(--green); }
+  .save-status.err { color: var(--red); }
+
+  /* ── Out of scope ── */
+  .oos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px,1fr)); gap: 10px; }
+  .oos-item { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: var(--bg); }
+  .oos-name { font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 3px; }
+  .oos-desc { font-size: 12px; color: var(--text3); line-height: 1.5; }
+
+  /* ── Misc ── */
+  .empty { text-align: center; padding: 48px; color: var(--text3); font-size: 13px; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border2); border-top-color: var(--accent); border-radius: 50%; animation: spin .65s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .divider { height: 1px; background: var(--border); margin: 24px 0; }
+  code { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; background: var(--bg); border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; color: var(--accent); }
+
+  /* ── Section label ── */
+  .section-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text3); margin: 24px 0 10px; }
 </style>
 </head>
 <body>
 
+<!-- Header -->
 <header>
-  <span class="logo">🔍 MCP Cost Inspector</span>
-  <span class="tagline">Token cost &amp; context window analyzer for MCP / WebMCP servers</span>
-  <select id="modelSelect" title="Select model for pricing">
-    <option value="claude-sonnet-4-6" selected>Sonnet 4.6 — $3 / 1M</option>
-    <option value="claude-opus-4-7">Opus 4.7 — $15 / 1M</option>
-    <option value="claude-haiku-4-5">Haiku 4.5 — $0.80 / 1M</option>
+  <div class="logo">
+    <div class="logo-icon">🔍</div>
+    <div>
+      <div class="logo-text">MCP Cost Inspector</div>
+      <div class="logo-tag">Token cost &amp; context window analyzer</div>
+    </div>
+  </div>
+  <div class="header-spacer"></div>
+  <select id="modelSelect" title="Model for pricing">
+    <option value="claude-sonnet-4-6" selected>Sonnet 4.6 — $3 / 1M tokens</option>
+    <option value="claude-opus-4-7">Opus 4.7 — $15 / 1M tokens</option>
+    <option value="claude-haiku-4-5">Haiku 4.5 — $0.80 / 1M tokens</option>
   </select>
-  <button class="ghost" onclick="loadServers()">↻ Refresh</button>
+  <button class="btn-ghost btn-sm" onclick="loadServers()">↻ Refresh</button>
 </header>
 
 <div class="main">
 
-  <!-- Inspect any server -->
-  <div class="card">
-    <div class="card-title">Inspect a Server</div>
-    <div class="inspect-row">
-      <input id="urlInput" type="text" placeholder="HTTP URL — https://your-mcp-server.com/mcp">
-      <span class="sep">or</span>
-      <input id="cmdInput" type="text" placeholder="stdio command — npx -y @modelcontextprotocol/server-filesystem /tmp">
-      <button class="primary" onclick="inspectServer()">Inspect</button>
-    </div>
-    <div id="inspectStatus" class="status-line"></div>
-  </div>
-
-  <!-- Website MCP Scanner -->
-  <div class="card">
-    <div class="card-title">🌐 Website MCP Scanner</div>
-    <p style="font-size:13px;color:#64748b;margin-bottom:12px">
-      Check if any website has MCP / WebMCP enabled — no browser extension needed.
-      Probes <code style="background:#1e2030;padding:2px 5px;border-radius:4px">/.well-known/mcp.json</code>,
-      <code style="background:#1e2030;padding:2px 5px;border-radius:4px">/mcp</code>,
-      <code style="background:#1e2030;padding:2px 5px;border-radius:4px">/api/mcp</code> and scans page HTML for WebMCP scripts.
-    </p>
-    <div class="inspect-row">
-      <input id="scanUrlInput" type="text" placeholder="https://example.com" style="flex:2">
-      <button class="primary" onclick="scanWebsite()">Scan for MCP</button>
-    </div>
-    <div id="scanStatus" class="status-line"></div>
-    <div id="scanResult" style="margin-top:12px;display:none">
-      <div id="scanResultInner"></div>
-    </div>
-  </div>
-
   <!-- Summary stats -->
-  <div class="summary">
-    <div class="stat-card">
-      <div class="stat-label">Servers</div>
-      <div class="stat-value" id="totalServers">—</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Total Tools</div>
-      <div class="stat-value" id="totalTools">—</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Total Tokens</div>
-      <div class="stat-value" id="totalTokens">—</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Cost / Turn</div>
-      <div class="stat-value" id="totalCost">—</div>
-    </div>
+  <div class="stats-grid">
+    <div class="stat"><div class="stat-label">Servers</div><div class="stat-value" id="totalServers">—</div></div>
+    <div class="stat"><div class="stat-label">Total Tools</div><div class="stat-value" id="totalTools">—</div></div>
+    <div class="stat"><div class="stat-label">Total Tokens</div><div class="stat-value" id="totalTokens">—</div></div>
+    <div class="stat"><div class="stat-label">Cost / Turn</div><div class="stat-value" id="totalCost">—</div></div>
   </div>
 
   <!-- Context window bar -->
   <div class="card">
-    <div class="card-title">Context Window — 200k tokens</div>
-    <div class="bar-wrap"><div class="bar" id="ctxBar"></div></div>
-    <div class="bar-meta" id="ctxMeta">Loading…</div>
+    <div class="card-header">
+      <span class="card-title">Context Window Usage</span>
+      <span style="font-size:12px;color:var(--text3);margin-left:auto">200,000 token limit</span>
+    </div>
+    <div class="card-body">
+      <div class="bar-track"><div class="bar-fill" id="ctxBar"></div></div>
+      <div class="bar-meta" id="ctxMeta">Loading…</div>
+    </div>
   </div>
 
-  <!-- Servers table -->
+  <!-- Inspect server -->
+  <div class="section-label">Inspect a Server</div>
+  <div class="card">
+    <div class="card-body">
+      <div class="input-row">
+        <input id="urlInput" type="text" placeholder="HTTP URL  —  https://yourstore.myshopify.com/api/ucp/mcp">
+        <span class="sep">or</span>
+        <input id="cmdInput" type="text" placeholder="stdio command  —  npx -y @modelcontextprotocol/server-filesystem /tmp">
+        <button class="btn-primary" onclick="inspectServer()">Inspect</button>
+      </div>
+      <div class="status-msg" id="inspectStatus"></div>
+    </div>
+  </div>
+
+  <!-- Website MCP scanner -->
+  <div class="section-label">Website MCP Scanner</div>
+  <div class="card">
+    <div class="card-body">
+      <p style="font-size:12px;color:var(--text2);margin-bottom:12px">
+        Detect if any website has MCP / WebMCP enabled. Probes
+        <code>/.well-known/mcp.json</code>, <code>/mcp</code>, <code>/api/mcp</code>, <code>/api/ucp/mcp</code> and scans page HTML — no browser extension needed.
+      </p>
+      <div class="input-row">
+        <input id="scanUrlInput" type="text" placeholder="https://yourstore.myshopify.com  or  https://webmcp.dev" style="flex:2">
+        <button class="btn-primary" onclick="scanWebsite()">Scan for MCP</button>
+      </div>
+      <div class="status-msg" id="scanStatus"></div>
+      <div id="scanResult" style="display:none;margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- Server table -->
+  <div class="section-label">Configured Servers</div>
   <div class="table-wrap">
     <table>
       <thead>
@@ -180,48 +274,48 @@
           <th>Tools</th>
           <th>Tokens</th>
           <th>Cost / Turn</th>
-          <th>Dupes</th>
+          <th>Notes</th>
         </tr>
       </thead>
       <tbody id="serverBody">
-        <tr><td colspan="6" class="empty"><span class="spinner"></span> Loading servers…</td></tr>
+        <tr><td colspan="6" class="empty"><span class="spinner"></span>&nbsp; Connecting to servers…</td></tr>
       </tbody>
       <tfoot id="serverFoot"></tfoot>
     </table>
   </div>
 
-  <!-- Actions -->
-  <div class="actions">
+  <!-- Save report -->
+  <div class="actions-row">
     <span class="save-status" id="saveStatus"></span>
-    <button class="ghost" onclick="saveReport()">💾 Save HTML Report</button>
+    <button class="btn-ghost" onclick="saveReport()">💾 Save HTML Report</button>
   </div>
 
   <!-- Out of scope -->
-  <div class="oos">
-    <div class="card-title">📋 Out of Scope — v1</div>
-    <div class="oos-grid">
-      <div class="oos-item">
-        <div class="oos-name">TypeScript / Build Pipeline</div>
-        <div class="oos-desc">Plain JS intentionally — every file readable top-to-bottom with no compilation step needed</div>
-      </div>
-      <div class="oos-item">
-        <div class="oos-name">OAuth / Remote Auth</div>
-        <div class="oos-desc">Remote MCP servers requiring OAuth or API keys — URL entry works for public / local endpoints only</div>
-      </div>
-      <div class="oos-item">
-        <div class="oos-name">Historical Snapshots</div>
-        <div class="oos-desc">SQLite-backed cost history and trend charts across multiple runs over time</div>
-      </div>
-      <div class="oos-item">
-        <div class="oos-name">CI/CD Integration</div>
-        <div class="oos-desc">Programmatic JSON output, exit codes for cost thresholds, GitHub Actions support</div>
-      </div>
-      <div class="oos-item">
-        <div class="oos-name">Markdown Export</div>
-        <div class="oos-desc">HTML report is sufficient for sharing; Markdown table export is planned for v2</div>
-      </div>
+  <div class="section-label">Out of Scope — v1</div>
+  <div class="oos-grid">
+    <div class="oos-item">
+      <div class="oos-name">TypeScript / Build Pipeline</div>
+      <div class="oos-desc">Plain JS intentionally — every file is readable top-to-bottom with no compilation step</div>
+    </div>
+    <div class="oos-item">
+      <div class="oos-name">OAuth / Remote Auth</div>
+      <div class="oos-desc">Servers requiring OAuth or API keys — URL entry works for public / unauthenticated endpoints only</div>
+    </div>
+    <div class="oos-item">
+      <div class="oos-name">Historical Snapshots</div>
+      <div class="oos-desc">SQLite-backed cost history and trend charts across multiple runs</div>
+    </div>
+    <div class="oos-item">
+      <div class="oos-name">CI/CD Integration</div>
+      <div class="oos-desc">Programmatic JSON output and exit codes for cost threshold checks</div>
+    </div>
+    <div class="oos-item">
+      <div class="oos-name">Markdown Export</div>
+      <div class="oos-desc">HTML report is sufficient for sharing; Markdown table export planned for v2</div>
     </div>
   </div>
+
+  <div style="height:32px"></div>
 
 </div>
 

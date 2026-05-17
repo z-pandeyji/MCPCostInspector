@@ -20,7 +20,20 @@ const MCP_PATHS = [
   { path: '/.well-known/mcp',             label: 'Well-known MCP endpoint' },
   { path: '/mcp',                         label: 'Standard /mcp endpoint' },
   { path: '/api/mcp',                     label: 'API-prefixed /api/mcp endpoint' },
+  { path: '/api/ucp/mcp',                 label: 'Shopify UCP MCP endpoint' },
   { path: '/sse',                         label: 'Legacy SSE endpoint' },
+];
+
+// Platform hints: if hostname matches, add a note about what URL to actually scan
+const PLATFORM_HINTS = [
+  {
+    match: /^shopify\.com$/i,
+    hint: 'shopify.com is the marketing site — MCP lives on your store domain. Try: yourstore.myshopify.com',
+  },
+  {
+    match: /github\.com$/i,
+    hint: 'GitHub does not expose a public MCP endpoint yet.',
+  },
 ];
 
 const WEBMCP_SCRIPT_PATTERNS = [
@@ -133,21 +146,26 @@ async function scanHtmlForWebMcp(siteUrl) {
 export async function scanWebsite(siteUrl) {
   const base     = new URL(siteUrl);
   const hostname = base.hostname;
-  const results  = {
+
+  // Check for platform-specific hints before probing
+  const platformHint = PLATFORM_HINTS.find(p => p.match.test(hostname));
+
+  const results = {
     url: siteUrl,
     hostname,
     scannedAt: new Date().toISOString(),
     mcpEnabled: false,
     endpoints: [],
     webmcp: {},
+    platformHint: platformHint?.hint ?? null,
     summary: '',
   };
 
-  // 1. Probe each MCP path
+  // 1. Probe each MCP path in parallel
   const endpointProbes = await Promise.all(
     MCP_PATHS.map(async ({ path, label }) => {
       const fullUrl = makeAbsolute(siteUrl, path);
-      const probe   = path.includes('well-known') && !path.endsWith('mcp')
+      const probe   = path === '/.well-known/mcp.json'
         ? await probeWellKnown(fullUrl)
         : await probeEndpoint(fullUrl);
       return { path, label, url: fullUrl, ...probe };
@@ -156,17 +174,18 @@ export async function scanWebsite(siteUrl) {
 
   results.endpoints = endpointProbes;
 
-  // 2. Scan HTML for WebMCP
+  // 2. Scan HTML for WebMCP signals
   results.webmcp = await scanHtmlForWebMcp(siteUrl);
 
   // 3. Determine overall result
-  const activeMcp   = endpointProbes.filter(e => e.found);
-  const hasWebMcp   = results.webmcp.webmcpScript || results.webmcp.hasMcpLink || results.webmcp.metaMcp;
+  const activeMcp = endpointProbes.filter(e => e.found);
+  const hasWebMcp = results.webmcp.webmcpScript || results.webmcp.hasMcpLink || results.webmcp.metaMcp;
   results.mcpEnabled = activeMcp.length > 0 || hasWebMcp;
 
-  if (activeMcp.length > 0) {
-    const labels = activeMcp.map(e => e.label).join(', ');
-    results.summary = `MCP detected via: ${labels}`;
+  if (platformHint && !results.mcpEnabled) {
+    results.summary = platformHint.hint;
+  } else if (activeMcp.length > 0) {
+    results.summary = `MCP detected via: ${activeMcp.map(e => e.label).join(', ')}`;
   } else if (hasWebMcp) {
     results.summary = 'WebMCP client-side library detected in page HTML';
   } else {
