@@ -1,8 +1,9 @@
 const REGISTRY_URL = 'https://registry.modelcontextprotocol.io/v0/servers';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
-let cache     = null;
-let cacheTime = 0;
+let cache          = null;
+let cacheTime      = 0;
+let failureUntil   = 0;  // don't retry if recently failed
 
 function normalizeEntry(entry) {
   const s        = entry.server ?? entry;
@@ -36,9 +37,19 @@ const META_KEY = 'io.modelcontextprotocol.registry/official';
 
 export async function listRegistryServers() {
   if (cache && Date.now() - cacheTime < CACHE_TTL_MS) return cache;
+  if (Date.now() < failureUntil) throw new Error('Registry unavailable (retry in a moment)');
 
-  const res = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`Registry returned ${res.status}`);
+  let res;
+  try {
+    res = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(15_000) });
+  } catch (err) {
+    failureUntil = Date.now() + 30_000; // don't retry for 30s
+    throw err;
+  }
+  if (!res.ok) {
+    failureUntil = Date.now() + 30_000;
+    throw new Error(`Registry returned ${res.status}`);
+  }
 
   const data    = await res.json();
   const entries = data.servers ?? [];

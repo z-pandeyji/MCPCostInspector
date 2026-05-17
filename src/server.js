@@ -122,11 +122,12 @@ export function startServer(port = 4000) {
   });
 
   // GET /api/registry — list official MCP registry servers (cached 5 min)
+  // Returns empty array on network failure so the dashboard still loads
   app.get('/api/registry', async (req, res) => {
     try {
       res.json({ servers: await listRegistryServers() });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.json({ servers: [], error: err.message });
     }
   });
 
