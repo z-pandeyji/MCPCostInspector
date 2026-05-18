@@ -17,6 +17,7 @@ function getFreePort() {
 
 let TEST_PORT;
 let BASE;
+let serverInstance;
 let tmpDir, origCwd;
 
 before(async () => {
@@ -30,10 +31,13 @@ before(async () => {
   // Empty config — avoids external network calls in /api/servers
   writeFileSync(join(tmpDir, '.mcp.json'), JSON.stringify({ mcpServers: {} }, null, 2));
 
-  await startServer(TEST_PORT);
+  serverInstance = await startServer(TEST_PORT);
 });
 
-after(() => {
+after(async () => {
+  if (serverInstance) {
+    await new Promise(resolve => serverInstance.close(resolve));
+  }
   process.chdir(origCwd);
   rmSync(tmpDir, { recursive: true, force: true });
 });

@@ -180,5 +180,7 @@ export function startServer(port = 4000) {
     }
   });
 
-  return new Promise(resolve => app.listen(port, resolve));
+  return new Promise(resolve => {
+    const server = app.listen(port, () => resolve(server));
+  });
 }
