@@ -14,35 +14,66 @@ function withTimeout(promise, ms, label) {
   ]);
 }
 
-async function connectClient(serverConfig) {
-  const client = new Client(
+function newClient() {
+  return new Client(
     { name: 'mcp-cost-inspector', version: '1.0.0' },
     { capabilities: {} }
   );
+}
 
-  if (serverConfig.transport === 'http') {
-    // Try Streamable HTTP first, fall back to SSE
+async function tryHttp(url, name) {
+  // Streamable HTTP first, fall back to SSE
+  try {
+    const client    = newClient();
+    const transport = new StreamableHTTPClientTransport(new URL(url));
+    await withTimeout(client.connect(transport), TIMEOUT_MS, name);
+    return client;
+  } catch (err1) {
     try {
-      const transport = new StreamableHTTPClientTransport(new URL(serverConfig.url));
-      await withTimeout(client.connect(transport), TIMEOUT_MS, serverConfig.name);
-    } catch {
-      const sseClient = new Client(
-        { name: 'mcp-cost-inspector', version: '1.0.0' },
-        { capabilities: {} }
-      );
-      const transport = new SSEClientTransport(new URL(serverConfig.url));
-      await withTimeout(sseClient.connect(transport), TIMEOUT_MS, serverConfig.name);
+      const sseClient = newClient();
+      const transport = new SSEClientTransport(new URL(url));
+      await withTimeout(sseClient.connect(transport), TIMEOUT_MS, name);
       return sseClient;
+    } catch (err2) {
+      // Surface the more informative of the two errors
+      const msg1 = String(err1?.message ?? err1);
+      const msg2 = String(err2?.message ?? err2);
+      throw new Error(msg1.length > msg2.length ? msg1 : msg2);
     }
-  } else {
-    const transport = new StdioClientTransport({
-      command: serverConfig.command,
-      args: serverConfig.args ?? [],
-      env: { ...process.env, ...(serverConfig.env ?? {}) },
-    });
-    await withTimeout(client.connect(transport), TIMEOUT_MS, serverConfig.name);
+  }
+}
+
+async function connectClient(serverConfig) {
+  if (serverConfig.transport === 'http') {
+    try {
+      return await tryHttp(serverConfig.url, serverConfig.name);
+    } catch (err) {
+      // Auto-retry common MCP paths if the URL was a bare domain
+      // (registry servers often list base URLs that don't speak MCP at the root)
+      const msg = String(err?.message ?? err);
+      const looksLikeWrongPath = /Invalid content type|wrong content type|<!DOCTYPE|<html|POSTing to endpoint|404|Not Found/i.test(msg);
+      const u      = new URL(serverConfig.url);
+      const noPath = u.pathname === '' || u.pathname === '/';
+      if (looksLikeWrongPath && noPath) {
+        // Try common MCP paths in order — first one that connects wins
+        const fallbackPaths = ['/mcp', '/api/mcp', '/api/ucp/mcp', '/sse'];
+        for (const path of fallbackPaths) {
+          try {
+            return await tryHttp(`${u.protocol}//${u.host}${path}`, serverConfig.name);
+          } catch { /* try next */ }
+        }
+      }
+      throw err;
+    }
   }
 
+  const client    = newClient();
+  const transport = new StdioClientTransport({
+    command: serverConfig.command,
+    args:    serverConfig.args ?? [],
+    env:     { ...process.env, ...(serverConfig.env ?? {}) },
+  });
+  await withTimeout(client.connect(transport), TIMEOUT_MS, serverConfig.name);
   return client;
 }
 

@@ -18,16 +18,18 @@ import { addServerToConfig, removeServerFromConfig } from './configWriter.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 function humanizeError(msg = '') {
-  if (msg.includes('401') || msg.includes('403'))        return 'Requires authentication (401/403)';
-  if (msg.includes('404'))                               return 'Endpoint not found (404)';
+  // Detect HTML responses BEFORE checking length — some MCP SDK errors include the entire HTML body
+  if (/<!DOCTYPE|<html|POSTing to endpoint/i.test(msg))   return 'Not an MCP endpoint (server returned HTML)';
+  if (msg.includes('401') || msg.includes('403'))         return 'Requires authentication (401/403)';
+  if (msg.includes('404'))                                return 'Endpoint not found (404)';
   if (msg.includes('ENOTFOUND') || msg.includes('getaddrinfo')) return 'Domain not found — server may be offline';
-  if (msg.includes('ECONNREFUSED'))                      return 'Connection refused — is the server running?';
+  if (msg.includes('ECONNREFUSED'))                       return 'Connection refused — is the server running?';
   if (msg.includes('certificate') || msg.includes('cert')) return 'SSL certificate error';
-  if (msg.includes('Invalid content type'))              return 'Not an MCP endpoint (wrong content type)';
+  if (msg.includes('Invalid content type'))               return 'Not an MCP endpoint (wrong content type)';
   if (msg.includes('Timeout') || msg.includes('timeout')) return 'Connection timed out (>10s)';
-  if (msg.includes('Non-200 status code'))               return `Server returned error: ${msg.match(/\d{3}/)?.[0] ?? 'non-200'}`;
-  if (msg.includes('SSE error'))                         return msg.replace('SSE error: ', '').replace('TypeError: ', '');
-  return msg.length > 80 ? msg.slice(0, 80) + '…' : msg;
+  if (msg.includes('Non-200 status code'))                return `Server returned error: ${msg.match(/\d{3}/)?.[0] ?? 'non-200'}`;
+  if (msg.includes('SSE error'))                          return msg.replace('SSE error: ', '').replace('TypeError: ', '').slice(0, 100);
+  return msg.length > 100 ? msg.slice(0, 100) + '…' : msg;
 }
 
 async function analyzeServer(config, model) {

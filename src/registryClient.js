@@ -5,16 +5,30 @@ let cache          = null;
 let cacheTime      = 0;
 let failureUntil   = 0;  // don't retry if recently failed
 
+// Score a remote URL — prefer streamable-http on a path that contains "/mcp"
+// (some registry entries list a base URL like https://example.com which returns HTML, not MCP)
+function scoreRemote(r) {
+  if (!r?.url) return 0;
+  let score = 0;
+  if (r.type === 'streamable-http') score += 10;
+  else if (r.type === 'sse')         score += 5;
+  try {
+    const path = new URL(r.url).pathname;
+    if (/\/mcp(\b|\/)/i.test(path)) score += 20;     // path includes /mcp
+    else if (path && path !== '/')  score += 5;       // any non-root path
+  } catch { /* invalid URL */ }
+  return score;
+}
+
 function normalizeEntry(entry) {
   const s        = entry.server ?? entry;
   const remotes  = s.remotes  ?? [];
   const packages = s.packages ?? [];
 
-  // Prefer streamable-http over sse for remote URL
-  const remote = remotes.find(r => r.type === 'streamable-http')
-              ?? remotes.find(r => r.type === 'sse')
-              ?? remotes[0]
-              ?? null;
+  // Pick the best remote: prefer streamable-http with /mcp in the path
+  const remote = remotes.length
+    ? [...remotes].sort((a, b) => scoreRemote(b) - scoreRemote(a))[0]
+    : null;
 
   // Find npm package if available
   const npmPkg = packages.find(p => p.registryName === 'npm') ?? null;
